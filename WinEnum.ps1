@@ -1,16 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    WinEnum.ps1 - Windows/AD PrivEsc Enumerator (no autopwn).
-.DESCRIPTION
-    Final build. Pure ASCII source (Evil-WinRM safe).
-    Key features:
-      - Build-aware CVE detection (no FP on patched OS)
-      - SMB writable paths tracked -> dedup with ROOT FILESYSTEM
-      - Localhost listeners shown by default; external only if non-standard
-      - .url files flagged only if content matches cred pattern
-      - PSReadLine CRIT includes evidence on same line
-      - Trace file: $env:TEMP\winenum_trace.log
+    WinEnum.ps1 - Windows/AD PrivEsc Enumerator.
 .EXAMPLE
     . .\WinEnum.ps1
     . .\WinEnum.ps1 -IncludeInfo
