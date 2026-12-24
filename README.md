@@ -1,6 +1,6 @@
 # WinEnum
 
-**Энумератор привилегий Windows и Active Directory.**
+**Энумератор эскалации привилегий в Windows и Active Directory.**
 
 ---
 
