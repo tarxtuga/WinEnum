@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    WinEnum.ps1 v15 - Windows/AD PrivEsc Enumerator (no autopwn).
+    WinEnum.ps1 - Windows/AD PrivEsc Enumerator (no autopwn).
 .DESCRIPTION
     Final build. Pure ASCII source (Evil-WinRM safe).
     Key features:
