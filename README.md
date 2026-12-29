@@ -2,7 +2,7 @@
 
 **Энумератор эскалации привилегий в Windows и Active Directory.**
 
-<img width="991" height="728" alt="image" src="https://github.com/user-attachments/assets/3d0e4f1f-34ac-4283-a20c-bb0e17abcbca" />
+<img width="1027" height="774" alt="image" src="https://github.com/user-attachments/assets/0940c613-d243-4eba-8910-e15b77358b11" />
 
 
 ---
