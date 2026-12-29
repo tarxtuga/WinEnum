@@ -1,10 +1,13 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    WinEnum.ps1 - Windows/AD PrivEsc Enumerator.
+    WinEnum.ps1 - Windows/AD PrivEsc Enumerator (no autopwn).
+.DESCRIPTION
+    Final build. Pure ASCII source (Evil-WinRM safe).
+    Raw-shell safe: writes to Console.Out + file backup ($env:TEMP\winenum_output.log).
 .EXAMPLE
     . .\WinEnum.ps1
-    . .\WinEnum.ps1 -IncludeInfo
+    . .\WinEnum.ps1 -IncludeInfo -NoColor
 #>
 [CmdletBinding()]
 param(
@@ -15,6 +18,47 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
+
+# ============================================================
+# RAW SHELL OUTPUT OVERRIDE
+# ============================================================
+# In raw shells (netcat / winrs / rlwrap) Write-Host goes to the
+# Information stream, which may be silently dropped. We instead:
+#   1) write directly to [Console]::Out (works in raw shells)
+#   2) fallback to the original Write-Host if Console throws
+#   3) ALWAYS append the line to $env:TEMP\winenum_output.log
+#      so the user can `Get-Content` it if nothing shows.
+$script:_OutputLog = Join-Path $env:TEMP "winenum_output.log"
+try { Remove-Item $script:_OutputLog -ErrorAction SilentlyContinue } catch { }
+
+function Write-Host {
+    [CmdletBinding()]
+    param(
+        [Parameter(Position=0, ValueFromRemainingArguments=$true)]
+        [object[]]$Object
+    )
+    $lines = if ($null -eq $Object -or $Object.Count -eq 0) {
+        @("")
+    } else {
+        @($Object | ForEach-Object { [string]$_ })
+    }
+    foreach ($line in $lines) {
+        $delivered = $false
+        try {
+            [Console]::Out.WriteLine($line)
+            [Console]::Out.Flush()
+            $delivered = $true
+        } catch { }
+        if (-not $delivered) {
+            try { Microsoft.PowerShell.Utility\Write-Host -Object $line } catch { }
+        }
+        try {
+            [System.IO.File]::AppendAllText($script:_OutputLog, "$line`r`n")
+        } catch { }
+    }
+}
+# ============================================================
+
 $script:ShowInfo = $IncludeInfo.IsPresent -or ($VerbosePreference -ne 'SilentlyContinue')
 $script:TraceFile = $TraceFile
 
@@ -41,7 +85,17 @@ $script:CurFailFindings = 0
 $script:CurState        = "PASS"
 $script:CurReason       = ""
 
-if ($NoColor -or $env:NO_COLOR) {
+# --- Color setup with auto-detection for raw shells ---
+$script:UseColor = $true
+if ($NoColor) { $script:UseColor = $false }
+if ($env:NO_COLOR) { $script:UseColor = $false }
+try {
+    if ([Console]::IsOutputRedirected -or -not [Environment]::UserInteractive) {
+        $script:UseColor = $false
+    }
+} catch { }
+
+if (-not $script:UseColor) {
     $CC = @{ R=""; B=""; D=""; DarkRed=""; Red=""; Yellow=""; Green=""; Blue=""
              Teal=""; Gray=""; Mauve=""; Pink=""; White=""; Peach="" }
 } else {
@@ -230,7 +284,7 @@ function Test-ServiceSDDLWritable {
     return $dangerous
 }
 
-# ---- P/Invoke (class V15) ----
+# ---- P/Invoke (class ) ----
 $script:TokenTypeLoaded = $false
 function Initialize-TokenType {
     if ($script:TokenTypeLoaded) { return $true }
@@ -1101,7 +1155,7 @@ function Invoke-ADSIEnum {
 function Write-Banner {
     param([string]$HostName, [string]$UserName, [string]$Kern, [string]$Role)
     Write-Host ""
-    Write-Host "  $($CC.Teal)winenum v15$($CC.R) $($CC.D)-$($CC.R) $($CC.Green)$HostName$($CC.R) $($CC.D)|$($CC.R) $($CC.Yellow)$UserName$($CC.R) $($CC.D)|$($CC.R) $($CC.Peach)$Kern$($CC.R) $($CC.D)|$($CC.R) $($CC.Blue)$Role$($CC.R)"
+    Write-Host "  $($CC.Teal)WinEnum $($CC.R) $($CC.D)-$($CC.R) $($CC.Green)$HostName$($CC.R) $($CC.D)|$($CC.R) $($CC.Yellow)$UserName$($CC.R) $($CC.D)|$($CC.R) $($CC.Peach)$Kern$($CC.R) $($CC.D)|$($CC.R) $($CC.Blue)$Role$($CC.R)"
 }
 
 function Close-Section {
@@ -1197,7 +1251,8 @@ function Write-Summary {
         }
     }
     Write-Host ""
-    Write-Host "  $($CC.Gray)trace: $($script:TraceFile)$($CC.R)"
+    Write-Host "  $($CC.Gray)trace:   $($script:TraceFile)$($CC.R)"
+    Write-Host "  $($CC.Gray)output:  $($script:_OutputLog)$($CC.R)"
     Write-Host ""
 }
 
@@ -1735,12 +1790,10 @@ function Check-Network {
         return $nm
     }
 
-    # Summary line (always visible)
     if ($listenExt.Count -gt 0 -or $listenLocal.Count -gt 0) {
         Write-Host "  $($CC.D)[i]$($CC.R) $($CC.Gray)listeners: external=$($listenExt.Count), localhost=$($listenLocal.Count)$($CC.R)"
     }
 
-    # --- Localhost-only listeners ALWAYS visible (default) ---
     if ($listenLocal.Count -gt 0) {
         Write-Host "  $($CC.D)[i]$($CC.R) $($CC.Gray)localhost-only listeners ($($listenLocal.Count)):$($CC.R)"
         Write-Host "      $($CC.D)PORT   PROTO  ADDRESS                          PID    PROCESS$($CC.R)"
@@ -1752,7 +1805,6 @@ function Check-Network {
         }
     }
 
-    # --- External listeners: non-standard always visible ---
     if ($listenExt.Count -gt 0) {
         $nonStd = @($listenExt | Where-Object { -not (Test-StandardPort -Port $_.Port) })
         if ($nonStd.Count -gt 0) {
@@ -1801,7 +1853,6 @@ function Check-Network {
         Write-Host ""
     }
 
-    # --- SMB shares ---
     $sr = Get-SmbSharesAll
     if ($sr.Shares -and $sr.Shares.Count -gt 0) {
         foreach ($s in $sr.Shares) {
@@ -1813,7 +1864,6 @@ function Check-Network {
                     if (($a.Account -match '(?i)Everyone|Users|Authenticated Users|INTERACTIVE') -and ($a.Right -match '(?i)Full|Change')) { $smbWritable = $true; break }
                 }
             }
-            # Path fallback via CIM or guess
             $sharePath = $s.Path
             if (-not $sharePath) {
                 try {
@@ -1889,7 +1939,6 @@ function Check-RootFS {
         foreach ($d in (Get-ChildItem C:\ -Directory -ErrorAction Stop)) {
             if ($d.Name -in $knownDirs) { continue }
             $dPathLower = $d.FullName.ToLower()
-            # Skip if already reported as SMB writable (dedup)
             if ($script:SMBWritablePaths.ContainsKey($dPathLower)) {
                 Add-Finding 'info' "Writable custom dir (already covered via SMB): $($d.FullName)"
                 continue
@@ -1990,7 +2039,6 @@ function Check-UserDirs {
                             }
                         } catch { }
                     }
-                    # .url files: ONLY interesting if content matches cred pattern
                     if ($ext -eq '.url') {
                         $matched = $false
                         try {
@@ -2753,7 +2801,9 @@ function Check-Hardening {
     } catch { }
 }
 
-# === MAIN ===
+# ============================================================================
+# MAIN
+# ============================================================================
 try {
     $script:CimWorks = $false
     try {
